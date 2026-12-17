@@ -4,6 +4,7 @@ tap "kcl-lang/tap", trusted: true
 {{- if and .machine (index .machine "personal") }}
 tap "siderolabs/tap", trusted: true
 tap "fluxcd/tap", trusted: true
+tap "home-operations/tap", trusted: true
 {{- end }}
 
 brew "ansible"
@@ -51,6 +52,7 @@ brew "kopia"
 brew "krew"
 brew "kubernetes-cli"
 brew "kustomize"
+brew "llama.cpp"
 brew "lefthook"
 brew "minikube"
 brew "minio-mc"
@@ -74,6 +76,7 @@ brew "wget"
 brew "yq"
 brew "uv"
 
+cask "claude-code"
 cask "google-chrome"
 cask "gcloud-cli"
 cask "kopiaui"
@@ -116,6 +119,7 @@ cask "autodesk-fusion"
 cask "betterdisplay"
 cask "discord"
 cask "firefox"
+cask "home-operations/tap/flate"
 cask "headlamp"
 cask "iina"
 cask "keycastr"
@@ -125,6 +129,7 @@ cask "multipass"
 cask "obs"
 cask "obsidian"
 cask "orcaslicer"
+cask "opencode-desktop"
 cask "plex"
 cask "raspberry-pi-imager"
 cask "steam"
