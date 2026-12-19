@@ -1,10 +1,10 @@
 tap "hashicorp/tap", trusted: true
 tap "docker/tap", trusted: true
-tap "kcl-lang/tap", trusted: true
 {{- if and .machine (index .machine "personal") }}
 tap "siderolabs/tap", trusted: true
 tap "fluxcd/tap", trusted: true
 tap "home-operations/tap", trusted: true
+tap "postfinance/tap/topf", trusted: true
 {{- end }}
 
 brew "ansible"
@@ -47,7 +47,6 @@ brew "hwatch"
 brew "ipcalc"
 brew "iperf3"
 brew "jq"
-brew "kcl-lang/tap/kcl"
 brew "kopia"
 brew "krew"
 brew "kubernetes-cli"
@@ -57,7 +56,6 @@ brew "lefthook"
 brew "minikube"
 brew "minio-mc"
 brew "mtr"
-brew "mlx-lm"
 brew "nmap"
 brew "opencode"
 brew "pipx"
@@ -101,7 +99,6 @@ brew "pre-commit"
 brew "node"
 brew "nmstatectl"
 brew "sops"
-brew "postfinance/tap/topf"
 brew "talosctl"
 brew "restic"
 brew "yamlfmt"
@@ -117,6 +114,7 @@ cask "appcleaner"
 cask "audacity"
 cask "autodesk-fusion"
 cask "betterdisplay"
+cask "blender"
 cask "discord"
 cask "firefox"
 cask "home-operations/tap/flate"
@@ -134,16 +132,15 @@ cask "plex"
 cask "raspberry-pi-imager"
 cask "steam"
 cask "the-unarchiver"
+cask "topf"
 cask "transmit"
 cask "wireshark-app"
 
 mas "1Password for Safari", id: 1569813296
 mas "Microsoft Remote Desktop", id: 1295203466
 mas "Nautik", id: 1672838783
-mas "Sink It for Reddit", id: 6449873635
 mas "Twingate", id: 1501592214
 mas "WhatsApp", id: 310633997
 mas "Wireguard", id: 1451685025
 mas "Karakeep", id: 6479258022
-mas "reMarkable desktop", id: 1276493162
 {{ end }}
