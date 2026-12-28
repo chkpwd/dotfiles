@@ -109,6 +109,7 @@ language-servers = ["docker-language-server"]
 
 [[language]]
 name = "docker-compose"
+language-id = "dockercompose"
 language-servers = ["docker-language-server", "yaml-language-server"]
 
 # ---------------------------------------------------------------------------------------------------------------------

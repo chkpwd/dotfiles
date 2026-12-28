@@ -43,21 +43,21 @@ focus-lost = true
 after-delay.enable = true
 
 # Every custom key is under `space t`, which Helix leaves free, so all default keys still work.
-# hx-tool is in ~/.local/bin.
+# hx-tool is in ~/.local/bin, and most keys need Helix to run inside herdr or tmux.
 [keys.normal.space.t]
 # Helix lists most of these keys as "[Multiple commands]", so this one shows the names in the menu
 "?" = ":echo 'a Claude, o OpenCode, b blame, g lazygit, f files, p tofu plan, t task, k flux, c pre-commit, i hints'"
-g = [":write-all", ":noop %sh{hx-tool git}", ":reload-all"]
+g = [":write-all", ":echo %sh{hx-tool git}", ":reload-all", ":redraw"]
 b = ":echo %sh{hx-tool blame \"%{buffer_name}\" %{cursor_line}}"
-f = ":open %sh{hx-tool files \"%{buffer_name}\"}"
-p = [":write-all", ":noop %sh{hx-tool plan \"%{buffer_name}\"}"]
-t = [":write-all", ":noop %sh{hx-tool task}"]
-k = ":noop %sh{hx-tool flux}"
-c = [":write-all", ":noop %sh{hx-tool check \"%{buffer_name}\"}"]
-a = [":write-all", ":noop %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
-o = [":write-all", ":noop %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+f = [":echo %sh{hx-tool check-files}", ":open %sh{hx-tool files \"%{buffer_name}\"}", ":redraw"]
+p = [":write-all", ":echo %sh{hx-tool plan \"%{buffer_name}\"}"]
+t = [":write-all", ":echo %sh{hx-tool task}", ":redraw"]
+k = ":echo %sh{hx-tool flux}"
+c = [":write-all", ":echo %sh{hx-tool check \"%{buffer_name}\"}"]
+a = [":write-all", ":echo %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+o = [":write-all", ":echo %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
 i = ":toggle-option lsp.display-inlay-hints"
 
 [keys.select.space.t]
-a = [":write-all", ":noop %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
-o = [":write-all", ":noop %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+a = [":write-all", ":echo %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+o = [":write-all", ":echo %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
