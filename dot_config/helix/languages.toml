@@ -1,13 +1,133 @@
+# ---------------------------------------------------------------------------------------------------------------------
+# Language servers
+# ---------------------------------------------------------------------------------------------------------------------
 [language-server.tofu-ls]
 command = "tofu-ls"
 args = ["serve"]
 
+[language-server.tflint]
+command = "tflint"
+args = ["--langserver"]
+
+[language-server.docker-language-server]
+command = "docker-language-server"
+args = ["start", "--stdio"]
+
+[language-server.yaml-language-server.config.yaml]
+keyOrdering = false
+schemaStore.enable = true
+# The CRD schemas published from the cluster, so they match the installed versions
+kubernetesCRDStore.enable = true
+kubernetesCRDStore.url = "https://chkpwd.github.io/iac"
+
+# Used for manifests without a "yaml-language-server: $schema=" line
+[language-server.yaml-language-server.config.yaml.schemas]
+kubernetes = [
+  "kubernetes/apps/**/*.yml",
+  "kubernetes/core/**/*.yml",
+  "kubernetes/flux/**/*.yml",
+  "!**/kustomization.yml",
+  "!**/kustomizeconfig.yml",
+  "!**/values.yml",
+  "!**/config.yml",
+]
+
+# Runs yamllint, only in projects that have a yamllint config
+[language-server.yamllint]
+command = "efm-langserver"
+
+[[language-server.yamllint.config.languages.yaml]]
+lintCommand = "yamllint -f parsable -"
+lintStdin = true
+lintFormats = ["%f:%l:%c: [%t%*[a-z]] %m"]
+lintIgnoreExitCode = true
+lintAfterOpen = true
+lintSource = "yamllint"
+rootMarkers = [".yamllint", ".yamllint.yaml", ".yamllint.yml"]
+requireMarker = true
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Infrastructure
+# ---------------------------------------------------------------------------------------------------------------------
 [[language]]
 name = "hcl"
 language-id = "opentofu"
-language-servers = ["tofu-ls"]
+language-servers = ["tofu-ls", "tflint"]
 
 [[language]]
 name = "tfvars"
 language-id = "opentofu-vars"
 language-servers = ["tofu-ls"]
+
+# Packer files are HCL too, but tofu-ls reports false errors in them
+[[language]]
+name = "packer"
+scope = "source.packer"
+grammar = "hcl"
+file-types = [{ glob = "*.pkr.hcl" }, { glob = "*.pkrvars.hcl" }]
+comment-token = "#"
+block-comment-tokens = { start = "/*", end = "*/" }
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "yaml"
+language-servers = ["yaml-language-server", { name = "yamllint", only-features = ["diagnostics"] }]
+formatter = { command = "hx-tool", args = ["format", "%{buffer_name}"] }
+auto-format = true
+
+[[language]]
+name = "ansible"
+scope = "source.ansible"
+language-id = "ansible"
+grammar = "yaml"
+file-types = [
+  { glob = "ansible/playbooks/*.yml" },
+  { glob = "ansible/playbooks/*.yaml" },
+  { glob = "ansible/roles/*.yml" },
+  { glob = "ansible/roles/*.yaml" },
+]
+roots = ["ansible.cfg"]
+comment-token = "#"
+indent = { tab-width = 2, unit = "  " }
+language-servers = ["ansible-language-server"]
+formatter = { command = "hx-tool", args = ["format", "%{buffer_name}"] }
+auto-format = true
+
+# Jinja templates of YAML files, with both languages highlighted
+[[language]]
+name = "jinja-yaml"
+scope = "source.jinja.yaml"
+grammar = "jinja2"
+file-types = [{ glob = "*.yml.j2" }, { glob = "*.yaml.j2" }]
+comment-token = "#"
+block-comment-tokens = { start = "{#", end = "#}" }
+indent = { tab-width = 2, unit = "  " }
+
+[[language]]
+name = "dockerfile"
+language-servers = ["docker-language-server"]
+
+[[language]]
+name = "docker-compose"
+language-servers = ["docker-language-server", "yaml-language-server"]
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Other languages
+# ---------------------------------------------------------------------------------------------------------------------
+[[language]]
+name = "python"
+language-servers = ["ty", "ruff"]
+
+[[language]]
+name = "json"
+formatter = { command = "hx-tool", args = ["format", "%{buffer_name}"] }
+
+[[language]]
+name = "jsonc"
+formatter = { command = "hx-tool", args = ["format", "%{buffer_name}"] }
+
+[[language]]
+name = "markdown"
+language-servers = ["marksman"]
+formatter = { command = "hx-tool", args = ["format", "%{buffer_name}"] }
+auto-format = true

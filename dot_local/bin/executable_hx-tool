@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+# Runs the tools behind the `space t` menu in Helix, and formats files for it.
+# Popups and panes need tmux.
+set -euo pipefail
+
+die() {
+  echo "hx-tool: $*" >&2
+  exit 1
+}
+
+need() {
+  command -v "$1" >/dev/null || die "$1 is not installed"
+}
+
+need_tmux() {
+  [[ -n "${TMUX_PANE:-}" ]] || die "start Helix inside tmux to use this"
+}
+
+# Prints the absolute path of a saved file
+file_path() {
+  [[ -f "$1" ]] || die "open a saved file first"
+  echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+}
+
+git_root() {
+  git -C "$1" rev-parse --show-toplevel 2>/dev/null || (cd "$1" && pwd)
+}
+
+# popup <dir> <command> [args]
+popup() {
+  local dir=$1
+  shift
+  # The popup returns the exit code of the program, and quitting one is not an error
+  tmux display-popup -E -t "$TMUX_PANE" -w 90% -h 90% -d "$dir" -e "PATH=$PATH" "$@" || true
+}
+
+# Prints the pane next to Helix that has this role
+find_pane() {
+  tmux list-panes -t "$TMUX_PANE" -F '#{@hx_role} #{pane_id}' | awk -v role="$1" '$1 == role { print $2; exit }'
+}
+
+# in_shell <dir> <command> [--type-only]: runs a command in the pane below Helix
+in_shell() {
+  local dir=$1 cmd=$2 pane
+  pane=$(find_pane shell)
+  if [[ -z "$pane" ]]; then
+    pane=$(tmux split-window -d -v -l 30% -t "$TMUX_PANE" -c "$dir" -P -F '#{pane_id}')
+    tmux set-option -p -t "$pane" @hx_role shell
+  else
+    # Never type into a program that is still running, such as an apply that waits for "yes"
+    case "$(tmux display-message -p -t "$pane" '#{pane_current_command}')" in
+      fish | bash | zsh | sh) ;;
+      *) die "the pane below is still busy" ;;
+    esac
+    tmux send-keys -t "$pane" C-u
+  fi
+  tmux send-keys -t "$pane" -l "cd $(printf '%q' "$dir") && $cmd"
+  if [[ "${3:-}" == --type-only ]]; then
+    tmux select-pane -t "$pane"
+  else
+    tmux send-keys -t "$pane" Enter
+  fi
+}
+
+# Formats stdin with prettier, only in projects that have a prettier config.
+# Helix runs this in the folder of the file.
+format() {
+  local dir=$PWD configs
+  shopt -s nullglob
+  while true; do
+    configs=("$dir"/.prettierrc* "$dir"/prettier.config.*)
+    if ((${#configs[@]})) && command -v prettier >/dev/null; then
+      cd "$dir"
+      exec prettier --stdin-filepath "$OLDPWD/$(basename "$1")"
+    fi
+    [[ "$dir" == / || -e "$dir/.git" ]] && exec cat
+    dir=$(dirname "$dir")
+  done
+}
+
+blame() {
+  local file
+  file=$(file_path "$1")
+  git -C "$(dirname "$file")" blame --date=short -L "$2,+1" -- "$file"
+}
+
+files() {
+  local start=$1 out
+  need yazi
+  [[ -e "$start" ]] || start=$PWD
+  out=$(mktemp)
+  popup "$PWD" yazi "$start" --chooser-file "$out"
+  if [[ -s "$out" ]]; then
+    head -n 1 "$out" | tr -d '\n'
+  else
+    # Nothing was chosen, so stay in the current file
+    printf '%s' "$1"
+  fi
+  rm -f "$out"
+}
+
+pick_task() {
+  task --list-all | sed -n 's/^\* //p' | fzf --prompt 'task> ' | sed -E 's/:( .*)?$//' >"$1"
+}
+
+run_task() {
+  local out name root
+  need task
+  need fzf
+  root=$(git_root .)
+  out=$(mktemp)
+  popup "$root" "$0" pick-task "$out"
+  name=$(<"$out")
+  rm -f "$out"
+  # Leaves the command unsent, because tasks can need variables or change the cluster
+  [[ -z "$name" ]] || in_shell "$root" "task $name" --type-only
+}
+
+# ai <command> <file> <first line> <last line>
+ai() {
+  local cmd=$1 pane file
+  need "$cmd"
+  pane=$(find_pane "$cmd")
+  if [[ -z "$pane" ]]; then
+    pane=$(tmux split-window -h -l 40% -t "$TMUX_PANE" -c "$(git_root .)" -e "PATH=$PATH" -P -F '#{pane_id}' "$cmd")
+    tmux set-option -p -t "$pane" @hx_role "$cmd"
+  else
+    if [[ -f "$2" ]]; then
+      file=$(file_path "$2")
+      tmux send-keys -t "$pane" -l "@$file (lines $3-$4) "
+    fi
+    tmux select-pane -t "$pane"
+  fi
+}
+
+command=${1:-}
+shift || true
+case "$command" in
+  format) format "$1" ;;
+  blame) blame "$1" "$2" ;;
+  pick-task) pick_task "$1" ;;
+  git | files | plan | task | flux | check | ai)
+    need_tmux
+    case "$command" in
+      git)
+        need lazygit
+        popup "$PWD" lazygit
+        ;;
+      files) files "$1" ;;
+      plan)
+        need tofu
+        file=$(file_path "$1")
+        [[ "$file" == *.tf || "$file" == *.tfvars || "$file" == *.tofu ]] || die "open an OpenTofu file first"
+        in_shell "$(dirname "$file")" "tofu plan"
+        ;;
+      task) run_task ;;
+      flux)
+        need flux
+        in_shell "$(git_root .)" "flux get all --all-namespaces --status-selector ready=false"
+        ;;
+      check)
+        need pre-commit
+        file=$(file_path "$1")
+        in_shell "$(git_root "$(dirname "$file")")" "pre-commit run --files $(printf '%q' "$file")"
+        ;;
+      ai) ai "$@" ;;
+    esac
+    ;;
+  *) die "unknown command: $command" ;;
+esac
