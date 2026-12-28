@@ -1,0 +1,249 @@
+#!/usr/bin/env bash
+# Runs the tools behind the `space t` menu in Helix, and formats files for it.
+# Popups and panes need herdr or tmux.
+set -euo pipefail
+
+# Helix shows stdout in its status line, but writes failures only to its log
+die() {
+  echo "hx-tool: $*"
+  exit 0
+}
+
+need() {
+  command -v "$1" >/dev/null || die "$1 is not installed"
+}
+
+# Finds the terminal multiplexer that Helix runs in
+find_mux() {
+  if [[ -n "${HERDR_PANE_ID:-}" ]]; then
+    need herdr
+    need jq
+    mux=herdr
+  elif [[ -n "${TMUX_PANE:-}" ]]; then
+    mux=tmux
+  else
+    die "start Helix inside herdr or tmux to use this"
+  fi
+}
+
+# Prints the absolute path of a saved file
+file_path() {
+  [[ -f "$1" ]] || die "open a saved file first"
+  echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+}
+
+git_root() {
+  git -C "$1" rev-parse --show-toplevel 2>/dev/null || (cd "$1" && pwd)
+}
+
+# popup <dir> <command> [args]: runs a program over Helix and waits until it closes
+popup() {
+  local dir=$1 pane
+  shift
+  if [[ "$mux" == tmux ]]; then
+    # The popup returns the exit code of the program, and quitting one is not an error
+    tmux display-popup -E -t "$TMUX_PANE" -w 90% -h 90% -d "$dir" -e "PATH=$PATH" "$@" || true
+  else
+    pane=$(split down 0.5 "$dir" --focus)
+    herdr pane zoom "$pane" --on >/dev/null
+    herdr pane run "$pane" "exec $(printf '%q ' "$@")" >/dev/null
+    while herdr pane get "$pane" &>/dev/null; do sleep 0.1; done
+  fi
+}
+
+# split <right|down> <share that Helix keeps> <dir> [--focus]: prints the id of the new pane
+split() {
+  herdr pane split "$HERDR_PANE_ID" --direction "$1" --ratio "$2" --cwd "$3" --env "PATH=$PATH" "${4:---no-focus}" |
+    jq -r .result.pane.pane_id
+}
+
+# find_pane <role>: prints the pane next to Helix that has this role
+find_pane() {
+  if [[ "$mux" == tmux ]]; then
+    tmux list-panes -t "$TMUX_PANE" -F '#{@hx_role} #{pane_id}' | awk -v role="$1" '$1 == role { print $2; exit }'
+  else
+    herdr pane list | jq -r --arg me "$HERDR_PANE_ID" --arg role "hx-$1" '
+      .result.panes | (.[] | select(.pane_id == $me).tab_id) as $tab
+      | [.[] | select(.tab_id == $tab and .label == $role).pane_id][0] // empty'
+  fi
+}
+
+# open_pane <role> <right|down> <dir>: opens a shell in a new pane and prints its id
+open_pane() {
+  local pane
+  if [[ "$mux" == tmux ]]; then
+    if [[ "$2" == right ]]; then
+      pane=$(tmux split-window -d -h -l 40% -t "$TMUX_PANE" -c "$3" -e "PATH=$PATH" -P -F '#{pane_id}')
+    else
+      pane=$(tmux split-window -d -v -l 30% -t "$TMUX_PANE" -c "$3" -e "PATH=$PATH" -P -F '#{pane_id}')
+    fi
+    tmux set-option -p -t "$pane" @hx_role "$1"
+  else
+    if [[ "$2" == right ]]; then pane=$(split right 0.6 "$3"); else pane=$(split down 0.7 "$3"); fi
+    herdr pane rename "$pane" "hx-$1" >/dev/null
+  fi
+  echo "$pane"
+}
+
+# Succeeds when the shell in this pane waits for a command
+is_idle() {
+  if [[ "$mux" == tmux ]]; then
+    case "$(tmux display-message -p -t "$1" '#{pane_current_command}')" in
+      fish | bash | zsh | sh) return 0 ;;
+      *) return 1 ;;
+    esac
+  fi
+  herdr pane process-info --pane "$1" |
+    jq -e '.result.process_info | .shell_pid == .foreground_process_group_id' >/dev/null
+}
+
+send_text() {
+  if [[ "$mux" == tmux ]]; then tmux send-keys -t "$1" -l "$2"; else herdr pane send-text "$1" "$2" >/dev/null; fi
+}
+
+# send_key <pane> <tmux name> <herdr name>
+send_key() {
+  if [[ "$mux" == tmux ]]; then tmux send-keys -t "$1" "$2"; else herdr pane send-keys "$1" "$3" >/dev/null; fi
+}
+
+# focus <pane> <right|down>
+focus() {
+  if [[ "$mux" == tmux ]]; then
+    tmux select-pane -t "$1"
+  else
+    herdr pane focus --direction "$2" --pane "$HERDR_PANE_ID" >/dev/null
+  fi
+}
+
+# in_shell <dir> <command> [--type-only]: runs a command in the pane below Helix
+in_shell() {
+  local dir=$1 cmd=$2 pane
+  pane=$(find_pane shell)
+  if [[ -z "$pane" ]]; then
+    pane=$(open_pane shell down "$dir")
+  else
+    # Never type into a program that is still running, such as an apply that waits for "yes"
+    is_idle "$pane" || die "the pane below is still busy"
+    send_key "$pane" C-u ctrl+u
+  fi
+  send_text "$pane" "cd $(printf '%q' "$dir") && $cmd"
+  if [[ "${3:-}" == --type-only ]]; then
+    focus "$pane" down
+  else
+    send_key "$pane" Enter enter
+  fi
+}
+
+# Formats stdin with prettier, only in projects that have a prettier config.
+# Helix runs this in the folder of the file.
+format() {
+  local dir=$PWD configs
+  shopt -s nullglob
+  while true; do
+    configs=("$dir"/.prettierrc* "$dir"/prettier.config.*)
+    if ((${#configs[@]})) && command -v prettier >/dev/null; then
+      cd "$dir"
+      exec prettier --stdin-filepath "$OLDPWD/$(basename "$1")"
+    fi
+    [[ "$dir" == / || -e "$dir/.git" ]] && exec cat
+    dir=$(dirname "$dir")
+  done
+}
+
+blame() {
+  local file
+  file=$(file_path "$1")
+  git -C "$(dirname "$file")" blame --date=short -L "$2,+1" -- "$file"
+}
+
+# Prints the file to open
+files() {
+  local start=$1 out file
+  [[ -e "$start" ]] || start=$PWD
+  out=$(mktemp)
+  popup "$PWD" yazi "$start" --chooser-file "$out"
+  file=$(head -n 1 "$out")
+  rm -f "$out"
+  # Without a choice, stay in the current file
+  printf '%s' "${file:-$1}"
+}
+
+pick_task() {
+  task --list-all | sed -n 's/^\* //p' | fzf --prompt 'task> ' | sed -E 's/:( .*)?$//' >"$1"
+}
+
+run_task() {
+  local out name root
+  need task
+  need fzf
+  root=$(git_root .)
+  out=$(mktemp)
+  popup "$root" "$0" pick-task "$out"
+  name=$(<"$out")
+  rm -f "$out"
+  # Leaves the command unsent, because tasks can need variables or change the cluster
+  [[ -z "$name" ]] || in_shell "$root" "task $name" --type-only
+}
+
+# ai <command> <file> <first line> <last line>: opens the tool, or sends it the selected lines when it is open
+ai() {
+  local cmd=$1 pane
+  need "$cmd"
+  pane=$(find_pane "$cmd")
+  if [[ -z "$pane" ]]; then
+    pane=$(open_pane "$cmd" right "$(git_root .)")
+    send_text "$pane" "exec $cmd"
+    send_key "$pane" Enter enter
+  elif [[ -f "$2" ]]; then
+    send_text "$pane" "@$(file_path "$2") (lines $3-$4) "
+  fi
+  focus "$pane" right
+}
+
+command=${1:-}
+shift || true
+case "$command" in
+  format) format "$1" ;;
+  blame) blame "$1" "$2" ;;
+  pick-task) pick_task "$1" ;;
+  files)
+    # Helix opens whatever this prints, so `check-files` shows the problems first
+    if [[ -n "${HERDR_PANE_ID:-}${TMUX_PANE:-}" ]] && command -v yazi >/dev/null; then
+      find_mux
+      files "$1"
+    else
+      printf '%s' "$1"
+    fi
+    ;;
+  check-files)
+    find_mux
+    need yazi
+    ;;
+  git | plan | task | flux | check | ai)
+    find_mux
+    case "$command" in
+      git)
+        need lazygit
+        popup "$PWD" lazygit
+        ;;
+      plan)
+        need tofu
+        file=$(file_path "$1")
+        [[ "$file" == *.tf || "$file" == *.tfvars || "$file" == *.tofu ]] || die "open an OpenTofu file first"
+        in_shell "$(dirname "$file")" "tofu plan"
+        ;;
+      task) run_task ;;
+      flux)
+        need flux
+        in_shell "$(git_root .)" "flux get all --all-namespaces --status-selector ready=false"
+        ;;
+      check)
+        need pre-commit
+        file=$(file_path "$1")
+        in_shell "$(git_root "$(dirname "$file")")" "pre-commit run --files $(printf '%q' "$file")"
+        ;;
+      ai) ai "$@" ;;
+    esac
+    ;;
+  *) die "unknown command: $command" ;;
+esac

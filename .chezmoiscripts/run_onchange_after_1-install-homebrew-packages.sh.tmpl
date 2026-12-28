@@ -5,6 +5,11 @@
 # homebrew/brewfile hash: {{ include "dot_config/homebrew/brewfile.tmpl" | sha256sum }}
 # ---------------------------------------------------------------------------------------------------------------------
 export HOMEBREW_CASK_OPTS=--no-quarantine
+# tflint moved from a formula to a cask, and the old formula would block the link of the cask
+if brew list --formula tflint &>/dev/null; then
+  brew uninstall --formula tflint
+fi
+
 echo "Running brew bundle"
 brew bundle --file "{{ .chezmoi.homeDir }}/.config/homebrew/brewfile"
 

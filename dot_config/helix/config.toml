@@ -4,6 +4,27 @@ theme = "catppuccin_mocha"
 line-number = "relative"
 cursorline = true
 color-modes = true
+bufferline = "multiple"
+popup-border = "all"
+# Show every problem at the end of its line, and the full text for the current line
+end-of-line-diagnostics = "hint"
+
+[editor.inline-diagnostics]
+cursor-line = "hint"
+
+[editor.lsp]
+display-inlay-hints = true
+
+[editor.file-picker]
+# Show dotfiles such as .github. Files in .gitignore stay hidden.
+hidden = false
+
+[editor.statusline]
+left = ["mode", "spinner", "version-control", "file-name", "read-only-indicator", "file-modification-indicator"]
+right = ["workspace-diagnostics", "diagnostics", "selections", "register", "file-type", "file-indent-style", "position", "position-percentage"]
+mode.normal = "NORMAL"
+mode.insert = "INSERT"
+mode.select = "SELECT"
 
 [editor.soft-wrap]
 enable = true
@@ -20,3 +41,23 @@ render = true
 [editor.auto-save]
 focus-lost = true
 after-delay.enable = true
+
+# Every custom key is under `space t`, which Helix leaves free, so all default keys still work.
+# hx-tool is in ~/.local/bin, and most keys need Helix to run inside herdr or tmux.
+[keys.normal.space.t]
+# Helix lists most of these keys as "[Multiple commands]", so this one shows the names in the menu
+"?" = ":echo 'a Claude, o OpenCode, b blame, g lazygit, f files, p tofu plan, t task, k flux, c pre-commit, i hints'"
+g = [":write-all", ":echo %sh{hx-tool git}", ":reload-all", ":redraw"]
+b = ":echo %sh{hx-tool blame \"%{buffer_name}\" %{cursor_line}}"
+f = [":echo %sh{hx-tool check-files}", ":open %sh{hx-tool files \"%{buffer_name}\"}", ":redraw"]
+p = [":write-all", ":echo %sh{hx-tool plan \"%{buffer_name}\"}"]
+t = [":write-all", ":echo %sh{hx-tool task}", ":redraw"]
+k = ":echo %sh{hx-tool flux}"
+c = [":write-all", ":echo %sh{hx-tool check \"%{buffer_name}\"}"]
+a = [":write-all", ":echo %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+o = [":write-all", ":echo %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+i = ":toggle-option lsp.display-inlay-hints"
+
+[keys.select.space.t]
+a = [":write-all", ":echo %sh{hx-tool ai claude \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
+o = [":write-all", ":echo %sh{hx-tool ai opencode \"%{buffer_name}\" %{selection_line_start} %{selection_line_end}}"]
