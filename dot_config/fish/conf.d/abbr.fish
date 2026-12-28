@@ -1,7 +1,7 @@
 #!/usr/bin/env fish
 
 # Conditional abbreviations
-for cmd in bat chezmoi kubectl nvim hwatch hx
+for cmd in bat chezmoi kubectl nvim hwatch hx tofu
     if type -q $cmd
         switch $cmd
             case bat
@@ -14,6 +14,8 @@ for cmd in bat chezmoi kubectl nvim hwatch hx
                 abbr watch hwatch
             case hx
                 abbr h hx
+            case tofu
+                abbr tf tofu
         end
     end
 end

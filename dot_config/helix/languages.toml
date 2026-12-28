@@ -1,0 +1,13 @@
+[language-server.tofu-ls]
+command = "tofu-ls"
+args = ["serve"]
+
+[[language]]
+name = "hcl"
+language-id = "opentofu"
+language-servers = ["tofu-ls"]
+
+[[language]]
+name = "tfvars"
+language-id = "opentofu-vars"
+language-servers = ["tofu-ls"]
