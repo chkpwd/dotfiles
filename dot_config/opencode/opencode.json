@@ -37,6 +37,14 @@
       }
     }
   },
+  "mcp": {
+    "servers": {
+      "parallel-mcp": {
+        "type": "remote",
+        "url": "https://mcp.parallel.ai/mcp?login"
+      }
+    }
+  },
   "permissions": [
     { "action": "external_directory", "resource": "*", "effect": "ask" },
     { "action": "shell", "resource": "*", "effect": "ask" },
